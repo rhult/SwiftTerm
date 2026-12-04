@@ -172,6 +172,55 @@ final class SmartWordSelectionTests: TerminalDelegate {
         #expect(doubleClick(text, at: col) == expected)
     }
 
+    @Test func aWordAcrossASoftWrapSelectsWhole() {
+        let terminal = Terminal(delegate: self, options: TerminalOptions(cols: 10, rows: 5))
+        let selection = SelectionService(terminal: terminal)
+        terminal.feed(text: "echo abcdefghij rest")
+        #expect(terminal.buffer.lines[1].isWrapped)
+
+        // Click on either part: the row it starts on, or the one it wrapped onto.
+        for position in [Position(col: 6, row: 0), Position(col: 2, row: 1)] {
+            selection.selectWordOrExpression(at: position, in: terminal.buffer)
+
+            #expect(selection.getSelectedText() == "abcdefghij")
+            #expect(selection.start == Position(col: 5, row: 0))
+            #expect(selection.end == Position(col: 5, row: 1))
+        }
+    }
+
+    @Test func aWordAcrossSeveralSoftWrapsSelectsWhole() {
+        let terminal = Terminal(delegate: self, options: TerminalOptions(cols: 5, rows: 5))
+        let selection = SelectionService(terminal: terminal)
+        terminal.feed(text: "ab cdefghijklm x")
+
+        selection.selectWordOrExpression(at: Position(col: 2, row: 1), in: terminal.buffer)
+
+        #expect(selection.getSelectedText() == "cdefghijklm")
+    }
+
+    @Test func aWordAcrossAWideCharacterWrapSelectsWhole() {
+        // 本 does not fit in the last column, so it wraps and leaves it empty.
+        let terminal = Terminal(delegate: self, options: TerminalOptions(cols: 6, rows: 5))
+        let selection = SelectionService(terminal: terminal)
+        terminal.feed(text: "ab 日本語x")
+        #expect(terminal.buffer.lines[1].isWrapped)
+
+        selection.selectWordOrExpression(at: Position(col: 3, row: 0), in: terminal.buffer)
+
+        #expect(selection.getSelectedText() == "日本語x")
+    }
+
+    @Test func aWordAtTheEndOfAHardLineDoesNotJoinTheNext() {
+        let terminal = Terminal(delegate: self, options: TerminalOptions(cols: 10, rows: 5))
+        let selection = SelectionService(terminal: terminal)
+        terminal.feed(text: "echo abcde\r\nfghij")
+        #expect(!terminal.buffer.lines[1].isWrapped)
+
+        selection.selectWordOrExpression(at: Position(col: 6, row: 0), in: terminal.buffer)
+
+        #expect(selection.getSelectedText() == "abcde")
+    }
+
     @Test func bracketsStillSelectBalancedExpressions() {
         #expect(doubleClick("call(a, [b, c]) end", at: 4) == "(a, [b, c])")
         #expect(doubleClick("call(a, [b, c]) end", at: 14) == "(a, [b, c])")

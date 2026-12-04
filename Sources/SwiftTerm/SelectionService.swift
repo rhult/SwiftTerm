@@ -812,36 +812,29 @@ public class SelectionService: CustomDebugStringConvertible {
     }
 
     /**
-     * Performs a simple "word" selection based on a function that determines inclussion into the group
+     * Performs a simple "word" selection based on a function that determines inclussion into the group.
+     * The scan follows the logical line, so a word that wraps onto the next row is selected whole.
      */
     func simpleScanSelection (from position: Position, in buffer: Buffer, includeFunc: (Character)-> Bool)
     {
-        // Look backward
-        var colScan = position.col
-        var left = colScan
-        while colScan >= 0 {
-            let ch = character (at: Position (col: colScan, row: position.row), in: buffer)
-            if !includeFunc (ch) {
-                break
-            }
-            left = colScan
-            colScan -= 1
+        let cells = logicalLineCells (through: position, in: buffer)
+        guard let index = cells.firstIndex (where: {
+            $0.row == position.row && $0.col <= position.col && position.col < $0.col + $0.width
+        }), includeFunc (cells [index].character) else {
+            start = position
+            end = position
+            return
         }
-        
-        // Look forward
-        colScan = position.col
-        var right = colScan
-        let limit = terminal.cols
-        while colScan < limit {
-            let ch = character (at: Position (col: colScan, row: position.row), in: buffer)
-            if !includeFunc (ch) {
-                break
-            }
-            colScan += 1
-            right = colScan
+        var first = index
+        while first > 0, includeFunc (cells [first - 1].character) {
+            first -= 1
         }
-        start = Position (col: left, row: position.row)
-        end = Position(col: right, row: position.row)
+        var last = index
+        while last + 1 < cells.count, includeFunc (cells [last + 1].character) {
+            last += 1
+        }
+        start = Position (col: cells [first].col, row: cells [first].row)
+        end = Position (col: cells [last].col + cells [last].width, row: cells [last].row)
     }
     
     /**
